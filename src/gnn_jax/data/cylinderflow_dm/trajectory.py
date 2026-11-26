@@ -48,7 +48,7 @@ class Trajectory:
             globals=None,
         )
 
-    def get_random_data_in_out(self, rng, max_tstep, add_noise=True, n_tstep=1):
+    def get_random_data_in_out(self, rng, max_tstep, add_noise=True, n_tstep=1, pushforward_trick=False):
         if max_tstep is not None:
             # LTI with time discretization chosen randomly between delta_t to max_tstep*delta_t
             rng, sub = jax.random.split(rng)
@@ -56,7 +56,11 @@ class Trajectory:
 
         # Then decide current time t1 and next time step t2
         rng, sub = jax.random.split(rng)
-        t1 = int(jax.random.randint(sub, (), 0, self.T - n_tstep))
+        if not pushforward_trick:
+            t1 = int(jax.random.randint(sub, (), 0, self.T - n_tstep))
+        else:
+            t1 = int(jax.random.randint(sub, (), 0, self.T - 2*n_tstep))
+            t3 = t1 + 2*n_tstep
         t2 = t1 + n_tstep
         v_t1 = (self.vel[t1])       # (N,2)
         v_t2 = (self.vel[t2])       # (N,2)
@@ -68,5 +72,9 @@ class Trajectory:
 
         target_delta_v = v_t2 - v_t1
         node_in = jnp.concatenate([v_t1, self.node_type_oh], axis=-1)
-        return rng, n_tstep, node_in, target_delta_v
+
+        if not pushforward_trick:
+            return rng, n_tstep, node_in, target_delta_v
+        target_delta_v2 = self.vel[t3] - v_t2
+        return rng, n_tstep, node_in, target_delta_v, target_delta_v2
 

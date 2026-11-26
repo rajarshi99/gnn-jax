@@ -38,7 +38,7 @@ def create_variables(rng, model, max_tstep):
     else:
         return model.init(rng, 0.42, node_in, edge_in, senders, receivers)
 
-def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_ids=None, resume=False, dt_step=1):
+def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_ids=None, resume=False, dt_step=1, pushforward_trick=False):
     seed = int(cfg_train.get("seed", 0))
     lr = float(cfg_train.get("learning_rate", 1e-4))
     steps = int(cfg_train.get("steps", 500))
@@ -65,7 +65,7 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
         meta = json.load(f)
     dt_min = meta["dt"]
 
-    if max_tstep is None:
+    if max_tstep is None and not pushforward_trick:
         @jax.jit
         def train_step(params, stats, opt_state,
                        node_in, edge_in, senders, receivers, target_delta_v, node_mask, edge_mask):
@@ -83,6 +83,106 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
                 err = pred - target_norm
                 mse = jnp.sum((err ** 2) * node_mask[:, None]) / (jnp.sum(node_mask) + 1e-8)
                 return mse
+
+            loss, grads = jax.value_and_grad(loss_fn)(params)
+            updates, opt_state = tx.update(grads, opt_state, params)
+            params = optax.apply_updates(params, updates)
+
+            return params, opt_state, loss
+    elif max_tstep is None and pushforward_trick:
+        @jax.jit
+        def train_step(params, stats, opt_state,
+                       node_in, edge_in, senders, receivers, target_delta_v, target_delta_v2,
+                       node_mask, edge_mask):
+
+            def loss_fn(params):
+                vars_ = {"params": params, "stats": stats}
+                target_norm = model.apply(
+                        vars_,
+                        target_delta_v,
+                        method=lambda m,x: m.out_data_norm.normalize(x)
+                        )
+                pred = model.apply(
+                    vars_, node_in, edge_in, senders, receivers, edge_mask
+                )
+                err = pred - target_norm
+                mse = jnp.sum((err ** 2) * node_mask[:, None]) / (jnp.sum(node_mask) + 1e-8)
+
+                delta_v = model.apply(
+                        vars_,
+                        pred,
+                        method=lambda m,x: m.out_data_norm.denormalize(x)
+                        )
+                v_t2_pred = node_in[:, :model.node_out_dim] + delta_v
+                node_in2 = jnp.concatenate(
+                    [
+                        jax.lax.stop_gradient(v_t2_pred),
+                        node_in[:, (model.node_out_dim+1):]
+                    ],
+                    axis=-1
+                )
+                target_norm2 = model.apply(
+                        vars_,
+                        target_delta_v2,
+                        method=lambda m,x: m.out_data_norm.normalize(x)
+                        )
+                pred2 = model.apply(
+                    vars_, node_in2, edge_in, senders, receivers, edge_mask
+                )
+                err2 = pred2 - target_norm2
+                mse2 = jnp.sum((err2 ** 2) * node_mask[:, None]) / (jnp.sum(node_mask) + 1e-8)
+
+                return mse + mse2
+
+            loss, grads = jax.value_and_grad(loss_fn)(params)
+            updates, opt_state = tx.update(grads, opt_state, params)
+            params = optax.apply_updates(params, updates)
+
+            return params, opt_state, loss
+    elif pushforward_trick:
+        @jax.jit
+        def train_step(params, stats, opt_state,
+                       dt_in, node_in, edge_in, senders, receivers, target_delta_v, target_delta_v2,
+                       node_mask, edge_mask):
+
+            def loss_fn(params):
+                vars_ = {"params": params, "stats": stats}
+                target_norm = model.apply(
+                        vars_,
+                        target_delta_v,
+                        method=lambda m,x: m.out_data_norm.normalize(x)
+                        )
+                pred = model.apply(
+                    vars_, dt_in, node_in, edge_in, senders, receivers, edge_mask
+                )
+                err = pred - target_norm
+                mse = jnp.sum((err ** 2) * node_mask[:, None]) / (jnp.sum(node_mask) + 1e-8)
+
+                delta_v = model.apply(
+                        vars_,
+                        pred,
+                        method=lambda m,x: m.out_data_norm.denormalize(x)
+                        )
+                v_t2_pred = node_in[:, :model.node_out_dim] + delta_v
+                node_in2 = jnp.concatenate(
+                    [
+                        jax.lax.stop_gradient(v_t2_pred),
+                        node_in[:, (model.node_out_dim+1):]
+                    ],
+                    axis=-1
+                )
+                target_norm2 = model.apply(
+                        vars_,
+                        target_delta_v2,
+                        method=lambda m,x: m.out_data_norm.normalize(x)
+                        )
+                pred2 = model.apply(
+                    vars_, dt_in, node_in2, edge_in, senders, receivers, edge_mask
+                )
+                err2 = pred2 - target_norm2
+                mse2 = jnp.sum((err2 ** 2) * node_mask[:, None]) / (jnp.sum(node_mask) + 1e-8)
+
+                return mse + mse2
 
             loss, grads = jax.value_and_grad(loss_fn)(params)
             updates, opt_state = tx.update(grads, opt_state, params)
