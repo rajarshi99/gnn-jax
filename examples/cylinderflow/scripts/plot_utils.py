@@ -135,30 +135,48 @@ def plot_loss(colors, labels, styles, train_paths, out_fname, alpha=None, init_i
 #     plt.close()
 
 def plot_rollout_stats(colors, labels, traj_paths, out_fname, mask_fn):
+    costs = []
     errors = []
     median_errors = []
     for i, t_dir in enumerate(traj_paths):
         e4trajs = []
         for traj_f in t_dir.glob("traj_*.npz"):
             t, err = get_rollout_t_vs_err(traj_f)
-            e4trajs.append(err[mask_fn(t)].mean())
+            e4trajs.append(err[mask_fn(t)][0])
         errors.append(e4trajs)
+        costs.append(t.shape[0] - mask_fn(t).sum())
         median_errors.append(np.median(e4trajs))
         print(labels[i], t_dir, np.min(e4trajs), np.max(e4trajs))
 
-    sorted_idx = np.argsort(median_errors)
+    # sorted_idx = np.argsort(median_errors)
+    sorted_idx = np.arange(len(median_errors))
 
-    labels_sorted = [labels[i] for i in sorted_idx[::-1]]
-    errors_sorted = [errors[i] for i in sorted_idx[::-1]]
-    colors_sorted = [colors[i] for i in sorted_idx[::-1]]
+    labels_sorted = [labels[i] for i in sorted_idx] #[::-1]]
+    errors_sorted = [errors[i] for i in sorted_idx] #[::-1]]
+    colors_sorted = [colors[i] for i in sorted_idx] #[::-1]]
 
-    bp = plt.boxplot(errors_sorted, patch_artist=True, vert=False)
+    bp = plt.boxplot(
+            errors_sorted,
+            patch_artist=True,
+            vert=False,
+            showfliers=False,
+            whiskerprops=dict(linewidth=0.2),
+            capprops=dict(linewidth=0.2),
+            )
     for patch, c in zip(bp["boxes"], colors_sorted):
         patch.set_facecolor(c)
 
-    plt.yticks(range(1,len(labels_sorted)+1), labels_sorted)
-    plt.xlabel("Time averaged RMSE")
+    y_id = range(1,len(labels_sorted)+1)
+    plt.yticks(y_id, labels_sorted)
+    # plt.xlabel("Time averaged RMSE")
+    plt.xlabel("RMSE(t~1)")
     plt.xscale("log")
+
+    ax_top = plt.twiny()
+    ax_top.spines["top"].set_visible(True)
+    ax_top.plot(costs, y_id, "o-", color="red", label="Cost")
+    ax_top.set_xlabel("Cost: No. of Rollout Iterations")
+    ax_top.legend(loc="lower left")
 
     plt.gca().set_axisbelow(True)
     plt.gca().grid(True, axis='y', linestyle='--', color='0.5', linewidth=0.7, alpha=0.7)
@@ -168,7 +186,65 @@ def plot_rollout_stats(colors, labels, traj_paths, out_fname, mask_fn):
     plt.savefig(out_fname)
     plt.close()
 
-def plot_acc_cost(colors, labels, traj_paths, out_fname, mask_fn=None):
+def plot_rollout_stats2(colors, labels, traj_paths, dt_steps, out_fname, mask_fn):
+    dt_step_set = set()
+    color_set = set()
+    details = []
+
+    for i, t_dir in enumerate(traj_paths):
+        e4trajs = []
+        for traj_f in t_dir.glob("traj_*.npz"):
+            t, err = get_rollout_t_vs_err(traj_f)
+            e4trajs.append(err[mask_fn(t)][0])
+
+        dt_step_set.add(dt_steps[i])
+        color_set.add(colors[i])
+        detail = {
+            "color": colors[i],
+            "label": labels[i],
+            "dt_step": dt_steps[i],
+            "Median": np.median(e4trajs),
+            "25th pct.": np.percentile(e4trajs, 25),
+            "75th pct.": np.percentile(e4trajs, 75),
+            }
+        details.append(detail)
+
+        print(detail)
+
+    for col in color_set:
+        for (quant, quant_style, quant_marker) in [("Median", "-", "o"), ("25th pct.", "--", "^"), ("75th pct.", "--", "v")]:
+            dt_step_list = []
+            plot_list = []
+            for dt_step in sorted(dt_step_set):
+                for detail in details:
+                    if detail["dt_step"] == dt_step and detail["color"] == col:
+                        plot_list.append(detail[quant])
+                        dt_step_list.append(dt_step)
+                        break
+            lab_custom = "LTI" if col == "green" else "Base"
+            plt.plot(dt_step_list,
+                     plot_list,
+                     color=col,
+                     label=lab_custom + " " + quant,
+                     marker=quant_marker,
+                     ls=quant_style)
+            print("_"*80)
+
+    print(f"Saving @ {out_fname}")
+
+    x_ticks = plt.xticks()[0]
+    plt.xticks(x_ticks, [rf"${x:g} \delta t$" for x in x_ticks])
+    plt.xlabel("Time Step")
+    plt.ylabel("RMSE(t~1)")
+    plt.yscale("log")
+
+    plt.legend(loc="center left", bbox_to_anchor=(1.02,0.5))
+    plt.grid(True)
+
+    plt.savefig(out_fname)
+    plt.close()
+
+def plot_acc_cost(colors, labels, traj_paths, out_fname, mask_fn=None, ylabel=None):
     for c, lab, t_dirs in zip(colors, labels, traj_paths):
         cost_list = []
         # avg_err_list = []
@@ -183,7 +259,10 @@ def plot_acc_cost(colors, labels, traj_paths, out_fname, mask_fn=None):
             for i, traj_f in enumerate(t_dir.glob("traj_*.npz")):
                 t, err = get_rollout_t_vs_err(traj_f)
                 if np.all(np.isfinite(err)):
-                    err_list.append(err[-1 if mask_fn is None else mask_fn(t)])
+                    if mask_fn is None:
+                        err_list.append(err[-1])
+                    else:
+                        err_list.append(err[mask_fn(t)][0])
                 else:
                     n_fail += 1
                 n_tot += 1
@@ -193,7 +272,7 @@ def plot_acc_cost(colors, labels, traj_paths, out_fname, mask_fn=None):
             if mask_fn is None:
                 cost_list.append(t.shape[0])
             else:
-                cost_list.append(t[mask_fn(t)].shape[0])
+                cost_list.append(t.shape[0] - mask_fn(t).sum())
             q25, q50, q75 = np.percentile(err_list, [25, 50, 75])
             lo_list.append(q50 - q25)
             q50_list.append(q50)
@@ -212,10 +291,13 @@ def plot_acc_cost(colors, labels, traj_paths, out_fname, mask_fn=None):
 
     plt.xlabel("Cost: number of rollout iterations")
     # plt.xscale("log")
-    if mask_fn is None:
-        plt.ylabel("End RMSE")
+    if ylabel is None:
+        if mask_fn is None:
+            plt.ylabel("End RMSE")
+        else:
+            plt.ylabel("Time averaged RMSE")
     else:
-        plt.ylabel("Time averaged RMSE")
+        plt.ylabel(ylabel)
     plt.yscale("log")
     plt.legend()
 

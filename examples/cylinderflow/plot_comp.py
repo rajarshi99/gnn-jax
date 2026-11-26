@@ -41,6 +41,7 @@ class Runs:
         colors = []
         labels = []
         traj_paths = []
+        dt_steps = []
         for run_path, info_dict in zip(self.run_paths, self.info_dicts):
             if key in info_dict:
                 if isinstance(info_dict[key], dict):
@@ -79,6 +80,10 @@ class Runs:
                                     label + rf" $\tau={t_skip}\delta t$"
                                     )
                             traj_paths.append(traj_path)
+                            dt_steps.append(int(t_skip))
+
+        if len(dt_steps) > 0:
+            return colors, labels, traj_paths, dt_steps
         return colors, labels, traj_paths
 
 parser = argparse.ArgumentParser()
@@ -91,26 +96,26 @@ train_fname = "train_logs.csv"
 
 rollout_desc = {
         "eval"              :  "Test Trajectories",
-        "eval_zeroE"        :  "Test Trajectories with Zero Input",
+        # "eval_zeroE"        :  "Test Trajectories with Zero Input",
         # "eval_custom"       :  "On Unseen R",
         # "eval_zeroE_custom" :  "On Unseen R with Zero Input",
-        "eval_lim"          :  "Test Trajectories (Limited Training)",
-        "eval_zeroE_lim"    :  "Test Trajectories with Zero Input (Limited Training)",
+        # "eval_lim"          :  "Test Trajectories (Limited Training)",
+        # "eval_zeroE_lim"    :  "Test Trajectories with Zero Input (Limited Training)",
         }
 
 # Load run info
 runs = Runs(base_dir, label_fname, train_fname, rollout_desc)
 
 # Plot loss values normal and smooth
-colors, labels, styles, train_paths = runs.get_train_info()
-plot_loss(colors, labels, styles, train_paths, out_dir / "loss.pdf")
-plot_loss(colors, labels, styles, train_paths, out_dir / "loss_smooth.pdf", alpha=0.98)
+# colors, labels, styles, train_paths = runs.get_train_info()
+# plot_loss(colors, labels, styles, train_paths, out_dir / "loss.pdf")
+# plot_loss(colors, labels, styles, train_paths, out_dir / "loss_smooth.pdf", alpha=0.98)
 
 # Get statistics over all rollouts
 for key in rollout_desc:
     print(f"Begin rollout {key}")
-    colors, labels, traj_paths = runs.get_rollout_info(key, list(range(1,11)))
-    plot_rollout_stats(colors, labels, traj_paths, out_dir / f"{key}_stats_beg.pdf", lambda t: (t > 1-1e-5))
+    colors, labels, traj_paths, dt_steps = runs.get_rollout_info(key, list(range(11)))
+    plot_rollout_stats2(colors, labels, traj_paths, dt_steps, out_dir / f"{key}_stats_beg.pdf", lambda t: (np.abs(t) > 1-1e-5))
     # plot_rollout_stats(colors, labels, traj_paths, out_dir / f"{key}_stats_mid.pdf", lambda t: (1.0 < t) & (t < 1.5))
     # plot_rollout_stats(colors, labels, traj_paths, out_dir / f"{key}_stats_end.pdf", lambda t: (t > 5))
 

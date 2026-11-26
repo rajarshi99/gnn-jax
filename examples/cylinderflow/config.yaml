@@ -12,32 +12,32 @@ model:
 
 base:
   learning_rate: 1e-4
-  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow/base
-  seed: 42
-  steps: 2000000
+  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow10M/base
+  seed: 121
+  steps: 10000000
   steps_per_log: 100
 
 asymm:
   learning_rate: 1e-4
-  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow/amp
-  seed: 42
-  steps: 2000000
+  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow10M/amp
+  seed: 121
+  steps: 10000000
   steps_per_log: 100
 
 tau:
   learning_rate: 1e-4
-  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow/lti
-  seed: 42
-  steps: 2000000
+  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow10M/lti
+  seed: 121
+  steps: 10000000
   steps_per_log: 100
   dt_max: 0.1
   max_tstep: 8
 
 asymm_tau:
   learning_rate: 1e-4
-  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow/amp_lti
-  seed: 42
-  steps: 2000000
+  out_dir: /media/user/HDD-UT/rajarshi_data/cylFlow10M/amp_lti
+  seed: 121
+  steps: 10000000
   steps_per_log: 100
   dt_max: 0.1
   max_tstep: 8

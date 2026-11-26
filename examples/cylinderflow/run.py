@@ -68,6 +68,8 @@ def main():
         if not args.tau and "dt_step" in cfg[expt]:
             print("Since not LTI: Taking dt_step from config file")
             dt_step = cfg[expt]["dt_step"]
+        else:
+            dt_step = args.dt_step
 
         eval_dir = "eval"
         if args.zeroE:
