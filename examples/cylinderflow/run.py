@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--mode", type=str, choices=["train", "eval"], default="train")
     parser.add_argument("--asymm", action="store_true")
     parser.add_argument("--tau", action="store_true")
+    parser.add_argument("--pushforward", action="store_true")
     parser.add_argument("--dt_step", type=int, default=1, help="dt = dt_base (=0.01s) * dt_step")
     parser.add_argument("--zeroE", action="store_true")
     parser.add_argument("--custom", action="store_true")
@@ -57,12 +58,12 @@ def main():
             train(model, cfg[expt],
                   train_path, meta_path, train_traj_ids=train_traj_ids,
                   max_tstep=max_tstep, dt_step=args.dt_step,
-                  resume=cfg[expt].get("resume", False))
+                  resume=cfg[expt].get("resume", False), pushforward_trick=args.pushforward)
         else:
             train(model, cfg[expt],
                   train_path, meta_path,
                   max_tstep=max_tstep, dt_step=args.dt_step,
-                  resume=cfg[expt].get("resume", False))
+                  resume=cfg[expt].get("resume", False), pushforward_trick=args.pushforward)
 
     elif args.mode == "eval":
         if not args.tau and "dt_step" in cfg[expt]:

@@ -35,6 +35,7 @@ def setup_run(args):
         cfg[expt]["ckpt_dir"] = str(run_dir)
         cfg[expt]["log"] = str(run_dir / "train_logs.csv")
         cfg[expt]["dt_step"] = args.dt_step
+        cfg[expt]["pushforward_trick"] = args.pushforward
         out_yaml = Path(run_dir) / "config.yaml"
         with open(out_yaml, "w") as  f:
             yaml.dump(cfg, f)

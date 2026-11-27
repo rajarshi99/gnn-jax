@@ -65,7 +65,7 @@ class Trajectory:
         v_t1 = (self.vel[t1])       # (N,2)
         v_t2 = (self.vel[t2])       # (N,2)
 
-        if add_noise:
+        if add_noise and not pushforward_trick:
             rng, noise_rng = jax.random.split(rng)
             noise_std = 2e-2 # from MGN paper Appendix
             v_t1 += noise_std * jax.random.normal(noise_rng, v_t1.shape)
@@ -74,7 +74,7 @@ class Trajectory:
         node_in = jnp.concatenate([v_t1, self.node_type_oh], axis=-1)
 
         if not pushforward_trick:
-            return rng, n_tstep, node_in, target_delta_v
+            return rng, n_tstep, node_in, target_delta_v, None
         target_delta_v2 = self.vel[t3] - v_t2
         return rng, n_tstep, node_in, target_delta_v, target_delta_v2
 

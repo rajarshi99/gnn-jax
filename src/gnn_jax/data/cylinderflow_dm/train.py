@@ -117,7 +117,7 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
                 node_in2 = jnp.concatenate(
                     [
                         jax.lax.stop_gradient(v_t2_pred),
-                        node_in[:, (model.node_out_dim+1):]
+                        node_in[:, model.node_out_dim:]
                     ],
                     axis=-1
                 )
@@ -167,7 +167,7 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
                 node_in2 = jnp.concatenate(
                     [
                         jax.lax.stop_gradient(v_t2_pred),
-                        node_in[:, (model.node_out_dim+1):]
+                        node_in[:, model.node_out_dim:]
                     ],
                     axis=-1
                 )
@@ -301,7 +301,7 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
             edge_padding_mask = jraph.get_edge_padding_mask(graph) # shape: (E_pad,)
 
         # --- Train by sampling (t_curr -> t_next) from the trajectory ---
-        rng, n_tstep, node_in, target_delta_v = traj.get_random_data_in_out(rng, max_tstep, n_tstep=dt_step)
+        rng, n_tstep, node_in, target_delta_v, target_delta_v2 = traj.get_random_data_in_out(rng, max_tstep, n_tstep=dt_step, pushforward_trick=pushforward_trick)
 
         if accumulate_stats_flag:
             stats = accumulate_stats(stats, node_in, traj.edge_in, target_delta_v)
@@ -317,7 +317,7 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
                 )
 
         # train params
-        if max_tstep is None:
+        if max_tstep is None and not pushforward_trick:
             params, opt_state, loss = train_step(
                 params, stats, opt_state,
                 node_in_padded,
@@ -325,6 +325,39 @@ def train(model, cfg_train, train_path, meta_path, max_tstep=None, train_traj_id
                 graph.senders,
                 graph.receivers,
                 target_delta_v_padded,
+                mask_padded,
+                edge_padding_mask
+            )
+        elif max_tstep is None and pushforward_trick:
+            target_delta_v2_padded = jnp.pad(
+                    target_delta_v2,
+                    ((0, N_pad - target_delta_v.shape[0]), (0,0)),
+                    )
+            params, opt_state, loss = train_step(
+                params, stats, opt_state,
+                node_in_padded,
+                graph.edges,
+                graph.senders,
+                graph.receivers,
+                target_delta_v_padded,
+                target_delta_v2_padded,
+                mask_padded,
+                edge_padding_mask
+            )
+        elif pushforward_trick:
+            target_delta_v2_padded = jnp.pad(
+                    target_delta_v2,
+                    ((0, N_pad - target_delta_v.shape[0]), (0,0)),
+                    )
+            params, opt_state, loss = train_step(
+                params, stats, opt_state,
+                n_tstep * dt_min,
+                node_in_padded,
+                graph.edges,
+                graph.senders,
+                graph.receivers,
+                target_delta_v_padded,
+                target_delta_v2_padded,
                 mask_padded,
                 edge_padding_mask
             )
